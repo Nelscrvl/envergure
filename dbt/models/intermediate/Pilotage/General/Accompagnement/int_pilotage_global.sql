@@ -221,16 +221,24 @@ LEFT JOIN {{(ref("stg_prime_compile"))}} p
 
 ),
 
+-- Note : une seule réponse par bénéficiaire et par marché (cf. int_satisfaction_beneficiaire).
+-- Joindre toutes les réponses d'un même email dupliquait les commandes des
+-- bénéficiaires ayant répondu plusieurs fois (101 commandes en double au 02/12/2026).
 ajout_note AS (
 SELECT
 ap.*,
-CASE WHEN ap.marche IN("ATR","ESPR","VS2","SPR") AND rnk_lc =1 THEN 1 
+CASE WHEN ap.marche IN("ATR","ESPR","VS2","SPR") AND rnk_lc =1 THEN 1
 ELSE 0
 END AS dont_nb_sessions,
-CASE WHEN REGEXP_CONTAINS(CAST(sd.note_globale AS STRING), r'^\d+$') THEN CAST(sd.note_globale AS INT64) ELSE NULL END AS note_globale
+COALESCE(sm.note_globale, sa.note_globale) AS note_globale
 FROM ajout_prime AS ap
-LEFT JOIN {{(ref('stg_satisfaction_de'))}} AS sd
-ON ap.email = sd.mail
+LEFT JOIN {{ ref('int_satisfaction_beneficiaire') }} AS sm
+ON sm.portee = 'marche'
+AND sm.mail_normalise = LOWER(TRIM(ap.email))
+AND sm.marche_satisfaction = ap.marche
+LEFT JOIN {{ ref('int_satisfaction_beneficiaire') }} AS sa
+ON sa.portee = 'email'
+AND sa.mail_normalise = LOWER(TRIM(ap.email))
 ),
 
 final AS (
