@@ -3,6 +3,7 @@ WITH base AS (
     instance,
     id_rdv,
     id_benef,
+    present,
     date_deb,
     date_fin,
     type,
@@ -95,3 +96,5 @@ SELECT
   region,
   lot_unique
 FROM with_session
+-- Sessions annulées (tous les RDV en present = 2) : non réalisées, exclues
+QUALIFY NOT LOGICAL_AND(COALESCE(present, 0) = 2) OVER (PARTITION BY id_session)

@@ -136,12 +136,12 @@ SELECT
     *,
     CASE
         WHEN activite = 1 AND statut = "N'a pas adhéré" THEN 0
-        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours") THEN 1
+        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue") THEN 1
         ELSE NULL
     END AS adhesion,
     CASE 
         WHEN activite = 1 AND statut = "N'a pas adhéré" THEN 1
-        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours") THEN 0
+        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue") THEN 0
         ELSE NULL
     END AS non_adhere,
 CASE 
@@ -213,7 +213,14 @@ SELECT
   CASE WHEN p.Date_primes >= "2021-01-01" THEN 1
   ELSE 0
   END AS prime,
-  ROW_NUMBER() OVER (PARTITION BY numero_commande ORDER BY date_demarrage ASC) AS rnk_lc
+  -- Une LC peut exister dans plusieurs instances : rang et statut de session par instance + LC.
+  ROW_NUMBER() OVER (PARTITION BY c.instance, numero_commande ORDER BY date_demarrage ASC, c.id_benef) AS rnk_lc,
+  -- Session annulée = tous ses participants sont « Annulé » ; démarrée = au moins un participant
+  -- en cours, abouti, sorti ou suspendu. Lire le statut d'une seule ligne (rnk_lc = 1) revenait à
+  -- tirer un participant au hasard, tous ayant la même date de démarrage.
+  LOGICAL_AND(COALESCE(c.statut, "") = "Annulé") OVER (PARTITION BY c.instance, numero_commande) AS session_annulee,
+  LOGICAL_OR(c.statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue"))
+    OVER (PARTITION BY c.instance, numero_commande) AS session_demarree
 
 FROM classification c
 LEFT JOIN {{(ref("stg_prime_compile"))}} p
@@ -227,7 +234,7 @@ LEFT JOIN {{(ref("stg_prime_compile"))}} p
 ajout_note AS (
 SELECT
 ap.*,
-CASE WHEN ap.marche IN("ATR","ESPR","VS2","SPR") AND rnk_lc =1 THEN 1
+CASE WHEN ap.marche IN("ATR","ESPR","VS2","SPR","ATELIER") AND rnk_lc =1 AND NOT session_annulee THEN 1
 ELSE 0
 END AS dont_nb_sessions,
 COALESCE(sm.note_globale, sa.note_globale) AS note_globale
@@ -249,12 +256,11 @@ ELSE 0
 END AS nb_de_note,
 -- Sessions reellement annulees. Le AND/OR sans parentheses faisait sauter le
 -- filtre rnk_lc sur les branches OR (precedence SQL) : +17 320 lignes comptees.
-CASE WHEN rnk_lc = 1 AND statut = "Annulé" THEN 1
+CASE WHEN rnk_lc = 1 AND session_annulee THEN 1
 ELSE 0
 END AS dont_sessions_annulee,
 -- Sessions effectivement demarrees, hors convoques et annules.
-CASE WHEN rnk_lc = 1
-      AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours") THEN 1
+CASE WHEN rnk_lc = 1 AND session_demarree THEN 1
 ELSE 0
 END AS dont_nb_sessions_demarrees,
 
