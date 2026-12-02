@@ -41,7 +41,9 @@ base AS (
         END                                                                 AS marche,
         -- même libellé que SI-Emploi, sinon un filtre région sépare Téo du reste
         'PAYS DE LA LOIRE'                                                  AS region,
-        CAST(NULL AS STRING)                                                AS lot_unique,
+        -- Téo ne fournit pas de numéro de lot : numéro confirmé par le client (seed_lot)
+        (SELECT sl.numero_lot FROM {{ ref('seed_lot') }} sl
+          WHERE sl.cle = CONCAT('TEO|', service_name))                      AS lot_unique,
         service_name                                                        AS lot_sans_action,
         location_name                                                       AS site,
         CAST(location_id AS STRING)                                         AS id_site,

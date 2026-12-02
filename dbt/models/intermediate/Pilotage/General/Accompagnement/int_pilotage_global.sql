@@ -42,7 +42,10 @@ COALESCE(
   -- P2 : [LETTRES] [1-2 chiffres] - [5 chiffres] en fin de chaîne (DSE, UES, SPR)
   REGEXP_EXTRACT(lot, r'[A-Za-z]+\s+(\d{1,2})\s+-\s+\d{5}$'),
   -- P3 : 3ème token si 1-2 chiffres (AGIR FAMI 12, ATR GE 2 avec parenthèses, …)
-  REGEXP_EXTRACT(lot, r'^\S+\s+\S+\s+(\d{1,2})(?:\s|$)')
+  REGEXP_EXTRACT(lot, r'^\S+\s+\S+\s+(\d{1,2})(?:\s|$)'),
+  -- P4 : libellé sans numéro (« UES 83 16890 », « LPR REUNION - 17279 ») : numéro confirmé
+  -- par le client pour le code commande à 5 chiffres final (seed_lot)
+  (SELECT sl.numero_lot FROM {{ ref('seed_lot') }} sl WHERE sl.cle = REGEXP_EXTRACT(lot, r'(\d{5})\s*$'))
 ) AS lot_unique,
 trim(substr(lot, strpos(lot, ' ') + 1)) as lot_sans_action,
 site,
