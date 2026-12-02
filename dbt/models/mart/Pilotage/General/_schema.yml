@@ -45,3 +45,33 @@ models:
       - name: dossiers_realises
         description: "Dossiers dont la prestation a démarré (en cours, aboutie, sortie anticipée)."
 
+
+  - name: mrt_satisfaction
+    description: >
+      Réponses au questionnaire de satisfaction, une ligne par réponse, sans nom ni email
+      (expose int_satisfaction). À partir d'août 2026 uniquement : les notes antérieures
+      ne sont pas exploitables et les réponses du 13/08 au 31/10/2026 n'ont pas été copiées.
+      Note moyenne = AVG(note_globale) ; taux de satisfaction = SUM(est_satisfait) / SUM(a_une_note).
+      La Clé Action (cle_action, nom_action, marche, categorie_action) n'est renseignée
+      qu'à partir de novembre 2026, et pas pour les réponses du 21 au 30/11/2026.
+    columns:
+      - name: date_reponse
+        description: "Horodatage de la réponse (heure de Paris)."
+        tests: [not_null]
+      - name: note_globale
+        description: "Note de satisfaction globale de 1 à 5 ; vide si « Pas d'avis »."
+      - name: a_une_note
+        description: "1 si la réponse comporte une note de 1 à 5."
+      - name: est_satisfait
+        description: "1 si la note vaut 4 ou 5."
+      - name: marche
+        description: "Marché SI-Emploi déduit de la Clé Action (ATR, VS2, AP3, DSE, LPR, UES, PES, BC) ; vide pour les formations et actions départementales."
+      - name: categorie_action
+        description: "Accompagnement (marchés SI-Emploi et lots CD) ou Formation et autres ; vide sans Clé Action."
+        tests:
+          - accepted_values:
+              values: ['Accompagnement', 'Formation et autres']
+      - name: est_beneficiaire_si_emploi
+        description: "1 si l'email de la réponse correspond à un bénéficiaire SI-Emploi."
+      - name: est_stagiaire_sofia
+        description: "1 si l'email de la réponse correspond à un stagiaire Sofia."

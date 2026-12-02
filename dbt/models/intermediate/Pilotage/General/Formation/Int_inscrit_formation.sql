@@ -151,6 +151,8 @@ satisfaction AS (
     SELECT LOWER(TRIM(mail)) AS mail, note_globale AS note_satisfaction
     FROM {{ ref('stg_satisfaction_de') }}
     WHERE REGEXP_CONTAINS(mail, r'@')
+      -- Les réponses rattachées à un marché d'accompagnement (ATR, VS2…) ne concernent pas la formation
+      AND categorie_action IS DISTINCT FROM 'Accompagnement'
     QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(mail)) ORDER BY Horodateur DESC) = 1
 ),
 
@@ -167,6 +169,7 @@ satisfaction_by_name AS (
         note_globale AS note_satisfaction
     FROM {{ ref('stg_satisfaction_de') }}
     WHERE prenom IS NOT NULL AND nom IS NOT NULL AND date_fin IS NOT NULL
+      AND categorie_action IS DISTINCT FROM 'Accompagnement'
     QUALIFY ROW_NUMBER() OVER (
         PARTITION BY
             LOWER(TRIM(prenom)), LOWER(TRIM(nom)),
