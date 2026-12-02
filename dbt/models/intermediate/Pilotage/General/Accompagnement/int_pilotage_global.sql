@@ -231,32 +231,20 @@ LEFT JOIN {{(ref("stg_prime_compile"))}} p
 
 ),
 
--- Note : une seule réponse par bénéficiaire et par marché (cf. int_satisfaction_beneficiaire).
--- Joindre toutes les réponses d'un même email dupliquait les commandes des
--- bénéficiaires ayant répondu plusieurs fois (101 commandes en double au 02/12/2026).
+-- La note de satisfaction est rattachée dans int_pilotage_accompagnement (une seule
+-- commande par réponse, après l'union SI-Emploi / Téo).
 ajout_note AS (
 SELECT
 ap.*,
 CASE WHEN ap.marche IN("ATR","ESPR","VS2","SPR","ATELIER") AND rnk_lc =1 AND NOT session_annulee THEN 1
 ELSE 0
-END AS dont_nb_sessions,
-COALESCE(sm.note_globale, sa.note_globale) AS note_globale
+END AS dont_nb_sessions
 FROM ajout_prime AS ap
-LEFT JOIN {{ ref('int_satisfaction_beneficiaire') }} AS sm
-ON sm.portee = 'marche'
-AND sm.mail_normalise = LOWER(TRIM(ap.email))
-AND sm.marche_satisfaction = ap.marche
-LEFT JOIN {{ ref('int_satisfaction_beneficiaire') }} AS sa
-ON sa.portee = 'email'
-AND sa.mail_normalise = LOWER(TRIM(ap.email))
 ),
 
 final AS (
 SELECT
 an.*,
-CASE WHEN note_globale >=0 AND note_globale <= 5 THEN 1
-ELSE 0
-END AS nb_de_note,
 -- Sessions reellement annulees. Le AND/OR sans parentheses faisait sauter le
 -- filtre rnk_lc sur les branches OR (precedence SQL) : +17 320 lignes comptees.
 CASE WHEN rnk_lc = 1 AND session_annulee THEN 1
