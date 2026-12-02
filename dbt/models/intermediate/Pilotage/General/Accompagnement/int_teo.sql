@@ -100,30 +100,14 @@ ranked AS (
             PARTITION BY numero_commande ORDER BY date_demarrage ASC
         )                                                                   AS rnk_lc
     FROM base
-),
-
--- Note de satisfaction : même règle que int_pilotage_global (email + marché, sinon
--- email seul pour les réponses sans Clé Action), cf. int_satisfaction_beneficiaire.
-ajout_note AS (
-    SELECT
-        r.*,
-        COALESCE(sm.note_globale, sa.note_globale)                          AS note_globale
-    FROM ranked r
-    LEFT JOIN {{ ref('int_satisfaction_beneficiaire') }} sm
-           ON sm.portee = 'marche'
-          AND sm.mail_normalise = LOWER(TRIM(r.email))
-          AND sm.marche_satisfaction = r.marche
-    LEFT JOIN {{ ref('int_satisfaction_beneficiaire') }} sa
-           ON sa.portee = 'email'
-          AND sa.mail_normalise = LOWER(TRIM(r.email))
 )
 
+-- La note de satisfaction est rattachée dans int_pilotage_accompagnement.
 SELECT
     *,
-    CASE WHEN note_globale >= 0 AND note_globale <= 5 THEN 1 ELSE 0 END    AS nb_de_note,
     CASE
         WHEN marche IN ('ATR', 'ESPR', 'VS2', 'SPR') AND rnk_lc = 1 THEN 1
         ELSE 0
     END                                                                     AS dont_nb_sessions
-FROM ajout_note
+FROM ranked
 ORDER BY date_demarrage DESC
