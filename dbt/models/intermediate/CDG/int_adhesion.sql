@@ -30,12 +30,12 @@ SELECT
     *,
     CASE 
         WHEN activite = 1 AND statut = "N'a pas adhéré" THEN 0
-        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours") THEN 1
+        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue") THEN 1
         ELSE NULL
     END AS adhesion,
     CASE 
         WHEN activite = 1 AND statut = "N'a pas adhéré" THEN 1
-        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours") THEN 0
+        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue") THEN 0
         ELSE NULL
     END AS non_adhere,
 CASE 

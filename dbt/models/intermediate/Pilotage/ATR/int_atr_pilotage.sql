@@ -58,11 +58,11 @@ KPI AS (SELECT
 CASE WHEN statut NOT IN ("Annulé") THEN 1 
     ELSE 0
     END AS oriente,
-CASE WHEN statut IN ("n'a pas adhéré","Prestation aboutie","Prestation en cours","Sortie anticipée") THEN 1
+CASE WHEN statut IN ("N'a pas adhéré","Prestation aboutie","Prestation en cours","Sortie anticipée","Prestation suspendue") THEN 1
     ELSE 0
 END AS recu,
     CASE 
-        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours") THEN 1
+        WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue") THEN 1
         ELSE 0
     END AS adhesion,
 

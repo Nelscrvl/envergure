@@ -1,4 +1,17 @@
-WITH base AS (
+-- Présences par dossier (séances non annulées uniquement)
+WITH presences AS (
+    SELECT
+        dossier_id,
+        MAX(IF(attendance = 'present', 1, 0))                                     AS present,
+        MAX(IF(attendance = 'present' AND est_entretien_entree, 1, 0))            AS present_entree,
+        MIN(IF(attendance = 'present' AND est_entretien_entree, start_at, NULL))  AS date_entree,
+        MAX(IF(attendance = 'present', start_at, NULL))                           AS derniere_presence
+    FROM {{ ref('stg_teo_presence') }}
+    WHERE NOT seance_annulee
+    GROUP BY dossier_id
+),
+
+base AS (
     SELECT
         'Téo'                                                               AS instance,
         id                                                                  AS id_benef,
@@ -26,7 +39,8 @@ WITH base AS (
             WHEN service_name LIKE 'Activ%'       THEN 'AP3'
             ELSE NULL
         END                                                                 AS marche,
-        'PAYS-DE-LA-LOIRE'                                                  AS region,
+        -- même libellé que SI-Emploi, sinon un filtre région sépare Téo du reste
+        'PAYS DE LA LOIRE'                                                  AS region,
         CAST(NULL AS STRING)                                                AS lot_unique,
         service_name                                                        AS lot_sans_action,
         location_name                                                       AS site,
@@ -35,26 +49,33 @@ WITH base AS (
         status                                                              AS statut,
         CAST(NULL AS STRING)                                                AS situation,
 
-        -- Métriques — à affiner selon les valeurs réelles de status dans Teo
-        CASE WHEN order_type = 'Order' THEN 1 ELSE 0 END                   AS activite,
+        -- Métriques, à partir des présences Téo (validé le 02/12/2026) :
+        --   présent (activite, recu) = au moins une présence à une séance non annulée ;
+        --   adhésion = présent à l'entretien d'entrée (contractualisation AP3, entrée en
+        --   prestation LPR), et dossier encore ouvert ou revu après cet entretien ;
+        --   non-adhésion = présent à l'entretien d'entrée puis dossier fermé sans suite.
+        COALESCE(p.present, 0)                                              AS activite,
         CASE
-            WHEN TRIM(COALESCE(CONCAT(
-                COALESCE(consultant_first_name, ''), ' ',
-                COALESCE(consultant_last_name, '')
-            ), '')) IN ('', '-') THEN 0
-            ELSE 1
+            WHEN p.present_entree = 1
+             AND (d.status != 'CLOSED' OR p.derniere_presence > p.date_entree) THEN 1
+            WHEN p.present_entree = 1                                       THEN 0
         END                                                                 AS adhesion,
-        CASE WHEN order_type != 'Order' THEN 1 ELSE 0 END                  AS non_adhere,
+        CASE
+            WHEN p.present_entree = 1
+             AND (d.status != 'CLOSED' OR p.derniere_presence > p.date_entree) THEN 0
+            WHEN p.present_entree = 1                                       THEN 1
+        END                                                                 AS non_adhere,
         1                                                                   AS oriente,
         0                                                                   AS prime,
         CAST(NULL AS INT64)                                                 AS sortie_anticipee_rep_emploi,
         CAST(NULL AS INT64)                                                 AS Prestation_aboutie_rep_emploi,
         CAST(NULL AS INT64)                                                 AS Prestation_aboutie,
         CAST(NULL AS INT64)                                                 AS retour_emploi,
-        CASE WHEN order_end_date IS NULL THEN 1 ELSE 0 END                 AS portefeuille,
+        -- order_end_date est la fin prévue (toujours renseignée) : le portefeuille = dossiers encore ouverts
+        CASE WHEN d.status = 'OPENED' THEN 1 ELSE 0 END                    AS portefeuille,
         0                                                                   AS sortie_anticipee,
         0                                                                   AS sorties_anticipees_hors_sorties_positives,
-        CASE WHEN order_type = 'Order' THEN 1 ELSE 0 END                   AS recu,
+        COALESCE(p.present, 0)                                              AS recu,
         CAST(FORMAT_DATE('%Y%m', order_start_date) AS INT64)               AS annee_mois_sort,
 
         -- Colonnes sans équivalent Teo
@@ -66,7 +87,8 @@ WITH base AS (
         CAST(NULL AS FLOAT64)                                               AS total_nb_heure,
         CAST(NULL AS INT64)                                                 AS nb_pmsmp
 
-    FROM {{ ref('stg_teo_dossier') }}
+    FROM {{ ref('stg_teo_dossier') }} d
+    LEFT JOIN presences p ON p.dossier_id = d.id
 ),
 
 ranked AS (
