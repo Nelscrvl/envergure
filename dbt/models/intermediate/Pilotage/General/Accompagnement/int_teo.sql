@@ -5,9 +5,21 @@ WITH presences AS (
         MAX(IF(attendance = 'present', 1, 0))                                     AS present,
         MAX(IF(attendance = 'present' AND est_entretien_entree, 1, 0))            AS present_entree,
         MIN(IF(attendance = 'present' AND est_entretien_entree, start_at, NULL))  AS date_entree,
-        MAX(IF(attendance = 'present', start_at, NULL))                           AS derniere_presence
+        MAX(IF(attendance = 'present', start_at, NULL))                           AS derniere_presence,
+        MAX(IF(attendance = 'abandoned', 1, 0))                                   AS abandon
     FROM {{ ref('stg_teo_presence') }}
     WHERE NOT seance_annulee
+    GROUP BY dossier_id
+),
+
+-- Repli quand le dossier n'a pas de date de commande (1 267 dossiers AP3) : entretien
+-- d'entrée prévu, sinon première séance, annulées comprises (certains dossiers n'ont que
+-- des séances annulées). Même mois que la commande dans ~90 % des dossiers datés.
+date_repli AS (
+    SELECT
+        dossier_id,
+        DATE(COALESCE(MIN(IF(est_entretien_entree, start_at, NULL)), MIN(start_at))) AS date_seance
+    FROM {{ ref('stg_teo_presence') }}
     GROUP BY dossier_id
 ),
 
@@ -29,7 +41,7 @@ base AS (
             COALESCE(consultant_last_name, '')
         )                                                                   AS referent,
         CAST(consultant_id AS STRING)                                       AS id_ref_principal,
-        order_start_date                                                    AS date_demarrage,
+        COALESCE(order_start_date, r.date_seance)                          AS date_demarrage,
         CAST(NULL AS DATE)                                                  AS date_fin_theo,
         order_end_date                                                      AS date_fin_prest,
         CAST(NULL AS STRING)                                                AS id_presta_coll,
@@ -56,13 +68,16 @@ base AS (
         --   adhésion = présent à l'entretien d'entrée (contractualisation AP3, entrée en
         --   prestation LPR), et dossier encore ouvert ou revu après cet entretien ;
         --   non-adhésion = présent à l'entretien d'entrée puis dossier fermé sans suite.
+        -- LPR : adhésion = présent (relevé client 12/2026 : adhésions LPR = reçus).
         COALESCE(p.present, 0)                                              AS activite,
         CASE
+            WHEN service_name = 'LPR'                                       THEN IF(p.present = 1, 1, NULL)
             WHEN p.present_entree = 1
              AND (d.status != 'CLOSED' OR p.derniere_presence > p.date_entree) THEN 1
             WHEN p.present_entree = 1                                       THEN 0
         END                                                                 AS adhesion,
         CASE
+            WHEN service_name = 'LPR'                                       THEN IF(p.present = 1, 0, NULL)
             WHEN p.present_entree = 1
              AND (d.status != 'CLOSED' OR p.derniere_presence > p.date_entree) THEN 0
             WHEN p.present_entree = 1                                       THEN 1
@@ -77,8 +92,10 @@ base AS (
         CASE WHEN d.status = 'OPENED' THEN 1 ELSE 0 END                    AS portefeuille,
         0                                                                   AS sortie_anticipee,
         0                                                                   AS sorties_anticipees_hors_sorties_positives,
+        -- abandon saisi sur une séance (attendance « abandoned »)
+        COALESCE(p.abandon, 0)                                              AS abandon,
         COALESCE(p.present, 0)                                              AS recu,
-        CAST(FORMAT_DATE('%Y%m', order_start_date) AS INT64)               AS annee_mois_sort,
+        CAST(FORMAT_DATE('%Y%m', COALESCE(order_start_date, r.date_seance)) AS INT64) AS annee_mois_sort,
 
         -- Colonnes sans équivalent Teo
         0                                                                   AS retour_emploi_env_semap,
@@ -91,6 +108,7 @@ base AS (
 
     FROM {{ ref('stg_teo_dossier') }} d
     LEFT JOIN presences p ON p.dossier_id = d.id
+    LEFT JOIN date_repli r ON r.dossier_id = d.id
 ),
 
 ranked AS (

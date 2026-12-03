@@ -137,13 +137,16 @@ classification as (
 
 SELECT
     *,
+    -- AGC : une « Sortie anticipée » pour « Non adhésion » n'est pas une adhésion (retour client 12/2026)
     CASE
         WHEN activite = 1 AND statut = "N'a pas adhéré" THEN 0
+        WHEN activite = 1 AND statut = "Sortie anticipée" AND TRIM(situation) = "Non adhésion" THEN 0
         WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue") THEN 1
         ELSE NULL
     END AS adhesion,
     CASE 
         WHEN activite = 1 AND statut = "N'a pas adhéré" THEN 1
+        WHEN activite = 1 AND statut = "Sortie anticipée" AND TRIM(situation) = "Non adhésion" THEN 1
         WHEN activite = 1 AND statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue") THEN 0
         ELSE NULL
     END AS non_adhere,
@@ -195,7 +198,23 @@ CASE
     WHEN statut ="Sortie anticipée" AND NOT situation ="Reprise d'emploi CDI ou CDD/CTT + de 6 mois + de 78h/mois" THEN 1
     ELSE 0
 END AS sorties_anticipees_hors_sorties_positives,
-CASE WHEN statut NOT IN ("Demande sans suite","Annulé","Ne s'est pas présenté") THEN 1
+-- Abandon = sortie anticipée hors sorties positives du marché et hors « Non adhésion »
+-- (libellés SI-Emploi donnés par le client ; TRIM : le libellé AGC « CTT » finit par un
+-- espace ; l'apostrophe de « Création / Reprise d'entreprise » existe en ’ et en ´)
+CASE
+    WHEN COALESCE(statut, "") != "Sortie anticipée" THEN 0
+    WHEN TRIM(situation) = "Non adhésion" THEN 0
+    WHEN marche = "UES" AND TRIM(situation) = "Reprise d'emploi CDI ou CDD/CTT + de 6 mois + de 78h/mois" THEN 0
+    WHEN marche = "AGC" AND TRIM(situation) IN (
+        "Reprise d'emploi de + de 78h/mois en CDI, CDD ou contrat de mission > ou = 6 mois",  -- Envergure, Alixio
+        "Reprise d'emploi en CDI, CDD ou CTT > ou = 6 mois de + de 78h/mois"                  -- Aksis
+    ) THEN 0
+    WHEN marche = "LPR" AND REGEXP_REPLACE(TRIM(situation), r"[’´]", "'") IN ("Emploi durable", "Création / Reprise d'entreprise") THEN 0
+    ELSE 1
+END AS abandon,
+-- « Convoqué » = RDV posé mais pas encore honoré : pas un reçu (sinon les mois en cours
+-- comptent toutes les convocations à venir)
+CASE WHEN statut NOT IN ("Demande sans suite","Annulé","Ne s'est pas présenté","Convoqué") THEN 1
     ELSE 0
     END AS recu,
 CAST(FORMAT_DATE('%Y%m', date_demarrage) AS INT64) AS annee_mois_sort
