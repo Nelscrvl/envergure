@@ -1,16 +1,9 @@
-WITH new_col AS (
-
+-- Agrégat par bénéficiaire, joint dans int_pilotage_global. Sortie inchangée ;
+-- calculé depuis int_pmsmp_detail (grain PMSMP daté).
 SELECT
-*,
-1 as nb_pmsmp
-FROM {{ref("stg_pmsmp")}}
-
-)
-
-SELECT
-instance,
-id_benef,
-SUM(nb_heures) AS total_nb_heure,
-SUM(nb_pmsmp) AS nb_pmsmp
-FROM new_col
+  instance,
+  id_benef,
+  SUM(nb_heures) AS total_nb_heure,
+  SUM(nb_pmsmp)  AS nb_pmsmp
+FROM {{ ref("int_pmsmp_detail") }}
 GROUP BY instance, id_benef

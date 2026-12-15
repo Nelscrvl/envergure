@@ -10,3 +10,6 @@ models:
 
   - name: mrt_pmsmp
     description: "Table mart PMSMP (expose int_pmsmp)."
+
+  - name: mrt_pmsmp_detail
+    description: "Table mart PMSMP datées, une ligne par PMSMP (expose int_pmsmp_detail). Pour les comptages par mois de la page AP3."

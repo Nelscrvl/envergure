@@ -15,3 +15,11 @@ models:
 
   - name: int_pmsmp
     description: "Périodes de Mise en Situation en Milieu Professionnel (PMSMP)."
+
+  - name: int_pmsmp_detail
+    description: "PMSMP au grain période, datées (annee_mois_pmsmp = mois de date_debut)."
+    columns:
+      - name: id_benef
+        tests: [not_null]
+      - name: annee_mois_pmsmp
+        description: "NULL quand la PMSMP n'a pas de date de début dans SI-Emploi (53 lignes au 15/12/2026)."
