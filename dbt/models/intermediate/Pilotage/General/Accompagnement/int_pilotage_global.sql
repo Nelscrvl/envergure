@@ -267,7 +267,13 @@ SELECT
   -- Session annulée = tous ses participants sont « Annulé » ; démarrée = au moins un participant
   -- en cours, abouti, sorti ou suspendu. Lire le statut d'une seule ligne (rnk_lc = 1) revenait à
   -- tirer un participant au hasard, tous ayant la même date de démarrage.
-  LOGICAL_AND(COALESCE(c.statut, "") = "Annulé") OVER (PARTITION BY c.instance, numero_commande) AS session_annulee,
+  -- SPR : une session dont aucun participant n'est venu (tous « Annulé » ou « Ne s'est pas
+  -- présenté ») est annulée, comme dans SI-Emploi (SPR IDF juillet 2026 : 11 ateliers démarrés,
+  -- pas 17). Limité au SPR : ATR, qui a des sessions du même type, est jugé conforme par le client.
+  LOGICAL_AND(
+    COALESCE(c.statut, "") = "Annulé"
+    OR COALESCE(c.marche = "SPR" AND c.statut = "Ne s'est pas présenté", FALSE)
+  ) OVER (PARTITION BY c.instance, numero_commande) AS session_annulee,
   LOGICAL_OR(c.statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue"))
     OVER (PARTITION BY c.instance, numero_commande) AS session_demarree
 
