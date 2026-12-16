@@ -214,7 +214,10 @@ CASE
 END AS abandon,
 -- « Convoqué » = RDV posé mais pas encore honoré : pas un reçu (sinon les mois en cours
 -- comptent toutes les convocations à venir)
-CASE WHEN statut NOT IN ("Demande sans suite","Annulé","Ne s'est pas présenté","Convoqué") THEN 1
+-- « Non démarré - groupe insuffisant » (VS2) = session jamais ouverte : pas un reçu
+-- (audit KPI métiers du 15/12/2026 : 164 dossiers VS2 2026 comptés à tort)
+CASE WHEN statut NOT IN ("Demande sans suite","Annulé","Ne s'est pas présenté","Convoqué",
+                         "Non démarré - groupe insuffisant") THEN 1
     ELSE 0
     END AS recu,
 CAST(FORMAT_DATE('%Y%m', date_demarrage) AS INT64) AS annee_mois_sort
@@ -223,16 +226,43 @@ FROM region_data
 
 ),
 
+-- Fichier primes du contrôle de gestion ramené à une ligne par LC : une LC présente deux
+-- fois dans le fichier dupliquait la ligne dossier (et faussait rnk_lc et les sessions).
+-- La LC vide (lignes sans commande) est écartée.
+primes_lc AS (
+SELECT
+  LC,
+  MIN(Date_primes)   AS Date_primes,
+  MAX(Montant_prime) AS Montant_prime
+FROM {{ ref("stg_prime_compile") }}
+WHERE NULLIF(TRIM(LC), "") IS NOT NULL
+GROUP BY LC
+),
+
+-- Une LC portée par plusieurs dossiers d'une même instance (ex. un dossier abouti et un
+-- dossier annulé) ne porte la prime qu'une fois : sur le dossier « Prestation aboutie »
+-- en priorité, jamais sur un « Annulé » s'il existe un autre dossier.
+rang_prime AS (
+SELECT
+  c.*,
+  ROW_NUMBER() OVER (
+    PARTITION BY c.instance, c.numero_commande
+    ORDER BY CASE c.statut WHEN "Prestation aboutie" THEN 0 WHEN "Annulé" THEN 2 ELSE 1 END,
+             c.date_demarrage, c.id_benef
+  ) = 1 AS porte_prime
+FROM classification c
+),
+
 ajout_prime AS (
-SELECT 
-  c.* EXCEPT(prime),
-  CASE 
-    WHEN retour_emploi = 1 OR p.Date_primes >= "2021-01-01" THEN 1
+SELECT
+  c.* EXCEPT(prime, porte_prime),
+  CASE
+    WHEN retour_emploi = 1 OR (c.porte_prime AND p.Date_primes >= "2021-01-01") THEN 1
     ELSE 0
   END AS retour_emploi_env_semap,
-  p.Montant_prime,
-  p.Date_primes,
-  CASE WHEN p.Date_primes >= "2021-01-01" THEN 1
+  IF(c.porte_prime, p.Montant_prime, NULL) AS Montant_prime,
+  IF(c.porte_prime, p.Date_primes, NULL)   AS Date_primes,
+  CASE WHEN c.porte_prime AND p.Date_primes >= "2021-01-01" THEN 1
   ELSE 0
   END AS prime,
   -- Une LC peut exister dans plusieurs instances : rang et statut de session par instance + LC.
@@ -244,8 +274,8 @@ SELECT
   LOGICAL_OR(c.statut IN ("Prestation aboutie", "Sortie anticipée", "Prestation en cours", "Prestation suspendue"))
     OVER (PARTITION BY c.instance, numero_commande) AS session_demarree
 
-FROM classification c
-LEFT JOIN {{(ref("stg_prime_compile"))}} p
+FROM rang_prime c
+LEFT JOIN primes_lc p
   ON c.numero_commande = p.LC
 
 ),
