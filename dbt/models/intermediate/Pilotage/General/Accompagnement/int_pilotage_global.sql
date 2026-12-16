@@ -225,12 +225,14 @@ FROM region_data
 
 -- Fichier primes du contrôle de gestion ramené à une ligne par LC : une LC présente deux
 -- fois dans le fichier dupliquait la ligne dossier (et faussait rnk_lc et les sessions).
--- La LC vide (lignes sans commande) est écartée.
+-- La LC vide (lignes sans commande) est écartée. Le CDG compte une prime par ligne du
+-- fichier (ex. SXUESE1590, deux primes août/septembre) : nb_primes et le montant le suivent.
 primes_lc AS (
 SELECT
   LC,
-  MIN(Date_primes)   AS Date_primes,
-  MAX(Montant_prime) AS Montant_prime
+  MIN(Date_primes)                         AS Date_primes,
+  SUM(Montant_prime)                       AS Montant_prime,
+  COUNTIF(Date_primes >= "2021-01-01")     AS nb_primes
 FROM {{ ref("stg_prime_compile") }}
 WHERE NULLIF(TRIM(LC), "") IS NOT NULL
 GROUP BY LC
@@ -259,9 +261,7 @@ SELECT
   END AS retour_emploi_env_semap,
   IF(c.porte_prime, p.Montant_prime, NULL) AS Montant_prime,
   IF(c.porte_prime, p.Date_primes, NULL)   AS Date_primes,
-  CASE WHEN c.porte_prime AND p.Date_primes >= "2021-01-01" THEN 1
-  ELSE 0
-  END AS prime,
+  IF(c.porte_prime, COALESCE(p.nb_primes, 0), 0) AS prime,
   -- Une LC peut exister dans plusieurs instances : rang et statut de session par instance + LC.
   ROW_NUMBER() OVER (PARTITION BY c.instance, numero_commande ORDER BY date_demarrage ASC, c.id_benef) AS rnk_lc,
   -- Session annulée = tous ses participants sont « Annulé » ; démarrée = au moins un participant
