@@ -214,10 +214,7 @@ CASE
 END AS abandon,
 -- « Convoqué » = RDV posé mais pas encore honoré : pas un reçu (sinon les mois en cours
 -- comptent toutes les convocations à venir)
--- « Non démarré - groupe insuffisant » (VS2) = session jamais ouverte : pas un reçu
--- (audit KPI métiers du 15/12/2026 : 164 dossiers VS2 2026 comptés à tort)
-CASE WHEN statut NOT IN ("Demande sans suite","Annulé","Ne s'est pas présenté","Convoqué",
-                         "Non démarré - groupe insuffisant") THEN 1
+CASE WHEN statut NOT IN ("Demande sans suite","Annulé","Ne s'est pas présenté","Convoqué") THEN 1
     ELSE 0
     END AS recu,
 CAST(FORMAT_DATE('%Y%m', date_demarrage) AS INT64) AS annee_mois_sort
